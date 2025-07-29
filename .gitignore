@@ -1,0 +1,6 @@
+.catkin_workspace
+.vscode/settings.json
+.vscode/c_cpp_properties.json
+src/.vscode/c_cpp_properties.json
+src/.vscode/settings.json
+src/ObstacleDetector/mainpage.dox
