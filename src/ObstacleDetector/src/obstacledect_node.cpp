@@ -16,6 +16,7 @@ private:
     ros::NodeHandle nh_;
     ros::Subscriber cloud_sub_;
     ros::Publisher obstacle_pub_;
+    ros::Publisher processed_cloud_pub_;
     
     // PCL处理参数
     double voxel_size_;
@@ -49,6 +50,9 @@ public:
             
         obstacle_pub_ = nh_.advertise<sensor_msgs::LaserScan>(
             "/mavros/obstacle/send", 10);
+
+        processed_cloud_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(
+            "/prosessed_cloud",10);
     }
     
     void cloudCallback(const sensor_msgs::PointCloud2ConstPtr& msg) {
@@ -59,6 +63,14 @@ public:
         // 处理点云
         pcl::PointCloud<pcl::PointXYZ>::Ptr processed = processPointCloud(cloud);
         
+        sensor_msgs::PointCloud2 processed_cloud;
+        pcl::toROSMsg(*processed , processed_cloud);
+
+        processed_cloud.header.frame_id = msg->header.frame_id;
+        processed_cloud.header.stamp = msg->header.stamp;
+
+        processed_cloud_pub_.publish(processed_cloud);
+
         // 生成障碍物距离数据
         std::vector<float> distances = generateObstacleDistances(processed);
         
@@ -153,7 +165,7 @@ public:
         scan_msg.angle_max = 2.0 * M_PI;
         scan_msg.angle_increment = (2.0 * M_PI) / angle_bins_;
         scan_msg.time_increment = 0.0;
-        scan_msg.scan_time = 1; // 扫描频率为10Hz
+        scan_msg.scan_time = 0.1; // 扫描频率为10Hz
         scan_msg.range_min = min_distance_;
         scan_msg.range_max = max_distance_;
         
