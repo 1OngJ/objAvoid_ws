@@ -145,9 +145,9 @@ public:
     
         void publishObstacleDistance(const std::vector<float>& distances, const std_msgs::Header& header) {
         sensor_msgs::LaserScan scan_msg;
-
-        // 使用传入的header，保持frame_id和时间戳一致
-        scan_msg.header = header;
+        
+        scan_msg.header.stamp = ros::Time::now();
+        scan_msg.header.frame_id = "MAV_FRAME_BODY_FRD";
         
         scan_msg.angle_min = 0.0;
         scan_msg.angle_max = 2.0 * M_PI;

@@ -4,3 +4,6 @@
 src/.vscode/c_cpp_properties.json
 src/.vscode/settings.json
 src/ObstacleDetector/mainpage.dox
+build
+devel
+src/ROG-Map
