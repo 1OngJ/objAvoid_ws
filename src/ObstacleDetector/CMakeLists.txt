@@ -8,6 +8,9 @@ find_package(catkin REQUIRED COMPONENTS
   pcl_ros
   pcl_conversions
   mavros_msgs
+  tf2
+  tf2_ros
+  tf2_sensor_msgs
 )
 
 find_package(PCL 1.8 REQUIRED)

@@ -1,5 +1,10 @@
 <launch>
 
+    <!-- 发布由base_link坐标系下的livox坐标系转换 -->
+    <node pkg="tf" type="static_transform_publisher" name="base_to_livox_broadcaster"
+          args="0 0 0 0 0.349 0 base_link livox_frame 100" />
+    <!-- XYZ 平移为0  Pitch 旋转20度 角度正负取决于安装方向-->
+
     <!-- Obstacle Detector Node -->
     <node pkg="obstacledetector" type="obstacledect_node" name="obstacle_detector" output="screen">
 

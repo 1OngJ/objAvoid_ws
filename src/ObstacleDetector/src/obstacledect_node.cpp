@@ -10,6 +10,9 @@
 #include <mavros/mavros_plugin.h>
 #include <mavros/mavros.h>
 #include <sensor_msgs/LaserScan.h>
+#include <tf2_sensor_msgs/tf2_sensor_msgs.h>
+#include <tf2_ros/transform_listener.h>
+#include <pcl_ros/transforms.h>
 
 class ObstacleDetector {
 private:
@@ -18,6 +21,9 @@ private:
     ros::Publisher obstacle_pub_;
     ros::Publisher processed_cloud_pub_;
     
+    tf2_ros::Buffer tf_buffer_;
+    tf2_ros::TransformListener tf_listener_;
+
     // PCL处理参数
     double voxel_size_;
     double min_distance_;
@@ -28,14 +34,19 @@ private:
     double overhead_clearance_; 
     double max_overhead_height_;
 
-    std::string cloud_topic;
+    std::string cloud_topic_;
+    std::string base_link_frame_;
     
 public:
-    ObstacleDetector() : nh_("~"){
+    ObstacleDetector() : 
+    nh_("~"),
+    tf_listener_(tf_buffer_)
+    {
 
             
         // 加载参数
-        nh_.param<std::string>("cloud_topic",cloud_topic,"/livox/lidar");
+        nh_.param<std::string>("cloud_topic",cloud_topic_,"/livox/lidar");
+        nh_.param<std::string>("base_link_frame",base_link_frame_,"base_link");
         nh_.param("overhead_clearance", overhead_clearance_, overhead_clearance_);
         nh_.param("max_overhead_height", max_overhead_height_, max_overhead_height_);
         nh_.param("voxel_size", voxel_size_, voxel_size_);
@@ -46,7 +57,7 @@ public:
 
         // 初始化订阅和发布
         cloud_sub_ = nh_.subscribe<sensor_msgs::PointCloud2>(
-            cloud_topic, 1, &ObstacleDetector::cloudCallback, this);
+            cloud_topic_, 1, &ObstacleDetector::cloudCallback, this);
             
         obstacle_pub_ = nh_.advertise<sensor_msgs::LaserScan>(
             "/mavros/obstacle/send", 10);
@@ -56,9 +67,30 @@ public:
     }
     
     void cloudCallback(const sensor_msgs::PointCloud2ConstPtr& msg) {
+
+        sensor_msgs::PointCloud2 transformed_cloud_msg;
+
+        //对点云进行转换
+        try
+        {
+            if(!tf_buffer_.canTransform(base_link_frame_, msg->header.frame_id, msg->header.stamp,ros::Duration(0.1))){
+                ROS_WARN_THROTTLE(1.0, "Transform from %s to %s not available, skipping cloud.",
+                                        msg->header.frame_id.c_str(),
+                                        base_link_frame_.c_str());
+                return;
+            }
+            tf_buffer_.transform(*msg, transformed_cloud_msg, base_link_frame_);
+        }
+        catch(tf2::TransformException &e)
+        {
+            ROS_ERROR("%s",e.what());
+            return;
+        }
+        
+
         // 转换为PCL点云格式
         pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
-        pcl::fromROSMsg(*msg, *cloud);
+        pcl::fromROSMsg(transformed_cloud_msg, *cloud);
         
         // 处理点云
         pcl::PointCloud<pcl::PointXYZ>::Ptr processed = processPointCloud(cloud);
@@ -66,16 +98,15 @@ public:
         sensor_msgs::PointCloud2 processed_cloud;
         pcl::toROSMsg(*processed , processed_cloud);
 
-        processed_cloud.header.frame_id = msg->header.frame_id;
+        processed_cloud.header.frame_id = base_link_frame_;
         processed_cloud.header.stamp = msg->header.stamp;
-
         processed_cloud_pub_.publish(processed_cloud);
 
         // 生成障碍物距离数据
         std::vector<float> distances = generateObstacleDistances(processed);
         
         // 发布OBSTACLE_DISTANCE消息
-        publishObstacleDistance(distances,msg->header);
+        publishObstacleDistance(distances,transformed_cloud_msg.header);
     }
     
     pcl::PointCloud<pcl::PointXYZ>::Ptr processPointCloud(pcl::PointCloud<pcl::PointXYZ>::Ptr cloud) {
@@ -158,8 +189,9 @@ public:
         void publishObstacleDistance(const std::vector<float>& distances, const std_msgs::Header& header) {
         sensor_msgs::LaserScan scan_msg;
         
-        scan_msg.header.stamp = ros::Time::now();
-        scan_msg.header.frame_id = "MAV_FRAME_BODY_FRD";
+        scan_msg.header = header;
+        scan_msg.header.frame_id = "MAV_FRAME_BODY_FRD"; // 该帧是MAVROS中的坐标系,与ros中的坐标系不同,实机请使用这个
+        // scan_msg.header.frame_id = base_link_frame_; // 用于可视化测试激光雷达的旋转矩阵知否正确
         
         scan_msg.angle_min = 0.0;
         scan_msg.angle_max = 2.0 * M_PI;
